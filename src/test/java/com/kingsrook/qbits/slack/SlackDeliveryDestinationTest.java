@@ -25,16 +25,18 @@ import java.util.Map;
 import com.kingsrook.qbits.slack.api.SlackApi;
 import com.kingsrook.qbits.slack.delivery.SlackDeliveryDestination;
 import com.kingsrook.qbits.slack.delivery.SlackDispatcher;
-import com.kingsrook.qbits.slack.delivery.standin.DeliveryAttachment; // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
-import com.kingsrook.qbits.slack.delivery.standin.DeliveryDestinationContext; // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
-import com.kingsrook.qbits.slack.delivery.standin.DeliveryRequest; // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
-import com.kingsrook.qbits.slack.delivery.standin.DeliveryResult; // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
 import com.kingsrook.qbits.slack.metadata.SlackTables;
 import com.kingsrook.qbits.slack.security.SlackSecurity;
 import com.kingsrook.qbits.slack.support.SlackStore;
 import com.kingsrook.qbits.slack.template.SlackTemplates;
 import com.kingsrook.qqq.backend.core.actions.ai.DataClassification;
 import com.kingsrook.qqq.backend.core.actions.tables.StorageAction;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryAttachment;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryDestinationContext;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryDestinations;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryDestinationsMetaData;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryRequest;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryResult;
 import com.kingsrook.qqq.backend.core.model.actions.tables.storage.StorageInput;
 import com.kingsrook.qqq.backend.core.model.data.QRecord;
 import com.kingsrook.qqq.backend.core.model.metadata.QBackendMetaData;
@@ -124,6 +126,25 @@ class SlackDeliveryDestinationTest
       assertThat(context.getDestination().getAboveMaxClassification().name()).isEqualTo("REFUSE");
       assertThat(context.getDestination().getAllowBearerLinks()).isFalse();
       assertThat(context.getDestination().getMaxAttachmentBytes()).isEqualTo(env.config().getMaxAttachmentBytes());
+   }
+
+   /*******************************************************************************
+    ** The producer registers Slack once in the core delivery registry, and core
+    ** loads this implementation from it.
+    *******************************************************************************/
+   @Test
+   void registeredWithCoreDelivery() throws Exception
+   {
+      var registry = DeliveryDestinationsMetaData.of(env.instance());
+      assertThat(registry).isNotNull();
+      SlackDeliveryDestination.register(env.instance(), env.config());
+      var registered = registry.getDestinations().stream().filter(d -> SlackDeliveryDestination.NAME.equals(d.getName())).toList();
+      assertThat(registered).singleElement().satisfies(d ->
+      {
+         assertThat(d.getPermissionName()).isEqualTo("slack.send");
+         assertThat(d.getMaxAttachmentBytes()).isEqualTo(env.config().getMaxAttachmentBytes());
+      });
+      assertThat(DeliveryDestinations.implementation(registered.getFirst())).isInstanceOf(SlackDeliveryDestination.class);
    }
 
    /*******************************************************************************
