@@ -26,15 +26,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import com.kingsrook.qbits.slack.SlackQBitConfig;
 import com.kingsrook.qbits.slack.api.SlackApi;
 import com.kingsrook.qbits.slack.api.SlackApiMessage;
-import com.kingsrook.qbits.slack.delivery.standin.DeliveryDestinationContext; // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
-import com.kingsrook.qbits.slack.delivery.standin.DeliveryDestinationInterface; // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
-import com.kingsrook.qbits.slack.delivery.standin.DeliveryRequest; // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
-import com.kingsrook.qbits.slack.delivery.standin.DeliveryResult; // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
-import com.kingsrook.qbits.slack.delivery.standin.DeliveryTargetOption; // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
-import com.kingsrook.qbits.slack.delivery.standin.DeliveryTargetStep; // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
-import com.kingsrook.qbits.slack.delivery.standin.QDeliveryDestinationMetaData; // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
 import com.kingsrook.qbits.slack.metadata.SlackTables;
 import com.kingsrook.qbits.slack.outbox.SlackSendRequest;
 import com.kingsrook.qbits.slack.outbox.SlackSendResult;
@@ -45,44 +39,71 @@ import com.kingsrook.qbits.slack.support.SlackRuntime;
 import com.kingsrook.qbits.slack.support.SlackStore;
 import com.kingsrook.qqq.backend.core.actions.ai.DataClassification;
 import com.kingsrook.qqq.backend.core.context.QContext;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryDestinationContext;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryDestinationInterface;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryDestinationsMetaData;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryRequest;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryResult;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryTargetOption;
+import com.kingsrook.qqq.backend.core.delivery.DeliveryTargetStep;
+import com.kingsrook.qqq.backend.core.delivery.QDeliveryDestinationMetaData;
 import com.kingsrook.qqq.backend.core.exceptions.QException;
+import com.kingsrook.qqq.backend.core.model.metadata.QInstance;
 import com.kingsrook.qqq.backend.core.model.metadata.code.QCodeReference;
 import com.kingsrook.qqq.backend.core.model.session.QSystemUserSession;
 
 /*******************************************************************************
- ** Host-callable Slack output destination until core's delivery SPI is released.
- ** Targets are workspaceId and where (me or a channel address from SlackApi).
+ ** Slack output destination for the QQQ core delivery SPI
+ ** (DeliveryDestinationInterface). The producer registers it in the core
+ ** DeliveryDestinationsMetaData registry, so hosts that install core delivery
+ ** offer it in their pickers. Targets are workspaceId and where (me or a
+ ** channel address from SlackApi).
  *******************************************************************************/
 public class SlackDeliveryDestination implements DeliveryDestinationInterface
 {
+   public static final String NAME = "slack";
+
+
+
    /*******************************************************************************
-    ** Describe the policy hosts must apply before invoking this destination.
+    ** Describe the policy core applies before invoking this destination, using
+    ** the Slack config of the current instance.
     *******************************************************************************/
    public QDeliveryDestinationMetaData metadata()
    {
-      return (new QDeliveryDestinationMetaData().withName("slack").withLabel("Slack")
+      return (metadata(SlackRuntime.config()));
+   }
+
+
+
+   /*******************************************************************************
+    ** Describe the policy core applies before invoking this destination.
+    *******************************************************************************/
+   public static QDeliveryDestinationMetaData metadata(SlackQBitConfig config)
+   {
+      return (new QDeliveryDestinationMetaData().withName(NAME).withLabel("Slack")
          .withPermissionName("slack.send").withCodeReference(new QCodeReference(SlackDeliveryDestination.class))
          .withMaxClassification(DataClassification.CONFIDENTIAL)
          .withAboveMaxClassification(QDeliveryDestinationMetaData.AboveMaxClassification.REFUSE)
-         .withMaxAttachmentBytes(SlackRuntime.config().getMaxAttachmentBytes()).withAllowBearerLinks(false));
+         .withMaxAttachmentBytes(config.getMaxAttachmentBytes()).withAllowBearerLinks(false));
    }
 
+
+
    /*******************************************************************************
-    ** Detect the real SPI without registering an incompatible temporary instance.
+    ** Register with the core delivery registry; production may run repeatedly,
+    ** and a destination already registered under this name is kept.
     *******************************************************************************/
-   public static void register()
+   public static void register(QInstance instance, SlackQBitConfig config)
    {
-      try
+      DeliveryDestinationsMetaData registry = DeliveryDestinationsMetaData.ofOrWithNew(instance);
+      if(registry.getDestinations().stream().noneMatch(destination -> NAME.equals(destination.getName())))
       {
-         Class.forName("com.kingsrook.qqq.backend.core.delivery.DeliveryDestinationsMetaData");
-         com.kingsrook.qqq.backend.core.logging.QLogger.getLogger(SlackDeliveryDestination.class)
-            .info("Slack delivery stand-in will be replaced after RC.8; host registration is deferred"); // STAND-IN(core=QRun-IO/qqq#1205, removeBy=4.1.0-RC.8)
-      }
-      catch(ClassNotFoundException e)
-      {
-         // RC.6 hosts use this destination directly.
+         registry.withDestination(metadata(config));
       }
    }
+
+
 
    /*******************************************************************************
     ** Offer only active connections and membership-checked targets of this user.

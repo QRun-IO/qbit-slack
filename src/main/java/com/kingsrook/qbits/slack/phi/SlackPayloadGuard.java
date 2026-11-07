@@ -27,15 +27,16 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import com.kingsrook.qbits.slack.support.SlackRuntime;
 import com.kingsrook.qbits.slack.template.VariableSchema;
-import com.kingsrook.qqq.backend.core.actions.ai.AiDataClassifications;
 import com.kingsrook.qqq.backend.core.actions.ai.DataClassification;
+import com.kingsrook.qqq.backend.core.actions.permissions.fieldaccess.ClassifiedValueTokens;
+import com.kingsrook.qqq.backend.core.actions.permissions.fieldaccess.ClassifiedValues;
 import com.kingsrook.qqq.backend.core.context.QContext;
 
 /*******************************************************************************
- ** Refuse restricted content before persistence. Uses RC.6 field classifications.
- ** STAND-IN(core=QRun-IO/qqq#1142, removeBy=4.1.0-RC.8): ClassifiedValues and
- ** ClassifiedValueTokens are absent in RC.6. Restricted tokens use changed:v1,
- ** a deliberately non-reversible marker, never a hash of a low-entropy value.
+ ** Refuse restricted content before persistence. Field classification comes
+ ** from core ClassifiedValues (which honors a host's audit-value protector);
+ ** tokenized restricted values become core ClassifiedValueTokens.changed(), a
+ ** deliberately non-reversible marker, never a hash of a low-entropy value.
  *******************************************************************************/
 public final class SlackPayloadGuard
 {
@@ -88,7 +89,10 @@ public final class SlackPayloadGuard
          {
             throw (new IllegalArgumentException("Unknown classified field"));
          }
-         classification = DataClassification.max(classification, AiDataClassifications.ofField(table, field));
+         if(ClassifiedValues.isClassified(table, field))
+         {
+            return (true);
+         }
       }
       return (classification != null && classification.isAtLeast(DataClassification.PII));
    }
@@ -123,7 +127,7 @@ public final class SlackPayloadGuard
             {
                throw (new RestrictedVariableException(declaration.name()));
             }
-            safe.put(entry.getKey(), "changed:v1");
+            safe.put(entry.getKey(), ClassifiedValueTokens.changed());
          }
          else
          {
@@ -145,7 +149,7 @@ public final class SlackPayloadGuard
             {
                throw (new RestrictedVariableException(declaration.name()));
             }
-            safe.put(declaration.name(), "changed:v1");
+            safe.put(declaration.name(), ClassifiedValueTokens.changed());
          }
       }
       return (safe);
@@ -168,7 +172,7 @@ public final class SlackPayloadGuard
             {
                throw (new IllegalArgumentException("Restricted template variable"));
             }
-            return ("changed:v1");
+            return (ClassifiedValueTokens.changed());
          }
          return (sanitize(classified.value(), tokenize));
       }
