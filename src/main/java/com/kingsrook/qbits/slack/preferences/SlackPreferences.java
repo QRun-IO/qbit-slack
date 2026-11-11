@@ -92,7 +92,7 @@ public class SlackPreferences
    /*******************************************************************************
     ** Start signed, single-use OAuth for the current user only.
     *******************************************************************************/
-   public static String connect(boolean install)
+   public static String connect(boolean install) throws QException
    {
       return (SlackConnect.startUrl(owner(), install ? "user+bot" : "user"));
    }

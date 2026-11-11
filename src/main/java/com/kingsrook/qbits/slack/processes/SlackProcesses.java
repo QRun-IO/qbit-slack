@@ -30,6 +30,7 @@ import com.kingsrook.qbits.slack.SlackQBitConfig;
 import com.kingsrook.qbits.slack.delivery.SlackDispatcher;
 import com.kingsrook.qbits.slack.metadata.SlackTables;
 import com.kingsrook.qbits.slack.oauth.SlackConnect;
+import com.kingsrook.qbits.slack.oauth.SlackOAuthState;
 import com.kingsrook.qbits.slack.readiness.SlackReadiness;
 import com.kingsrook.qbits.slack.template.SlackTemplates;
 import com.kingsrook.qqq.backend.core.actions.processes.BackendStep;
@@ -42,6 +43,9 @@ import com.kingsrook.qqq.backend.core.model.actions.processes.Status;
 import com.kingsrook.qqq.backend.core.model.data.QRecord;
 import com.kingsrook.qqq.backend.core.model.metadata.code.QCodeReference;
 import com.kingsrook.qqq.backend.core.model.metadata.processes.QBackendStepMetaData;
+import com.kingsrook.qqq.backend.core.model.metadata.processes.QComponentType;
+import com.kingsrook.qqq.backend.core.model.metadata.processes.QFrontendComponentMetaData;
+import com.kingsrook.qqq.backend.core.model.metadata.processes.QFrontendStepMetaData;
 import com.kingsrook.qqq.backend.core.model.metadata.processes.QProcessMetaData;
 import com.kingsrook.qqq.backend.core.model.metadata.scheduleing.QScheduleMetaData;
 import com.kingsrook.qqq.backend.core.processes.implementations.etl.streamedwithfrontend.AbstractLoadStep;
@@ -66,6 +70,9 @@ public final class SlackProcesses
    public static final String CHECK_CHANNELS = "slack_check_channels";
    public static final String MAINTAIN = "slack_readiness";
    public static final String DISPATCH = "slack_dispatch";
+
+   /** The one screen of Connect Slack and Install: its HTML is the process value "continue.html". */
+   public static final String CONTINUE_STEP = "continue";
 
 
 
@@ -110,29 +117,61 @@ public final class SlackProcesses
 
    /*******************************************************************************
     ** OAuth starts without requiring an existing connection or selected record.
+    ** The one screen is an HTML component: a frontend step shows only the
+    ** components it declares, so a view field alone renders an empty screen.
     *******************************************************************************/
    private static QProcessMetaData connectAction(String name, String label)
    {
       return (new QProcessMetaData().withName(name).withLabel(label).withTableName(SlackTables.CONNECTION)
          .withMinInputRecords(0).withPermissionRules(SlackTables.permissionRules())
          .withStep(new QBackendStepMetaData().withName("authorize").withCode(new QCodeReference(ConnectStep.class)))
-         .withStep(new com.kingsrook.qqq.backend.core.model.metadata.processes.QFrontendStepMetaData().withName("result").withLabel("Connect Slack")
-            .withViewField(new com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldMetaData("authorizeUrl", com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldType.STRING).withLabel("Open this Slack authorization URL"))));
+         .withStep(new QFrontendStepMetaData().withName(CONTINUE_STEP).withLabel("Continue to Slack")
+            .withComponent(new QFrontendComponentMetaData().withType(QComponentType.HTML))));
    }
 
    /*******************************************************************************
-    ** Return the authorize URL through the standard process UI API.
+    ** Put the way to Slack on the process screen through the standard UI API.
     *******************************************************************************/
    public static class ConnectStep implements BackendStep
    {
       /*******************************************************************************
-       ** No remote mutation happens until the user approves at Slack.
+       ** No remote mutation happens until the user approves at Slack. The screen
+       ** gets a link, not an address to copy; the address itself stays available
+       ** to API clients in the authorizeUrl value.
        *******************************************************************************/
       @Override
-      public void run(RunBackendStepInput input, RunBackendStepOutput output)
+      public void run(RunBackendStepInput input, RunBackendStepOutput output) throws QException
       {
-         output.addValue("authorizeUrl", com.kingsrook.qbits.slack.preferences.SlackPreferences.connect(INSTALL.equals(input.getProcessName())));
+         boolean install = INSTALL.equals(input.getProcessName());
+         String url = com.kingsrook.qbits.slack.preferences.SlackPreferences.connect(install);
+         output.addValue("authorizeUrl", url);
+         output.addValue(CONTINUE_STEP + ".html", continueHtml(url, install));
       }
+   }
+
+   /*******************************************************************************
+    ** What the screen says: one sentence about what happens next, the link to
+    ** Slack's consent page (same tab, so Slack can return the browser here), and
+    ** when the link stops working. The link carries its own style because a host
+    ** UI may render links in process HTML like the text around them.
+    *******************************************************************************/
+   static String continueHtml(String authorizeUrl, boolean install)
+   {
+      String paragraph = "<p style=\"margin:0 0 12px\">";
+      String what = install ? "Slack will ask you to approve installing this application for your organization and connecting your own Slack account."
+         : "Slack will ask you to approve connecting your Slack account to this application.";
+      return (paragraph + what + " Afterwards you return to your Slack preferences, which show the result.</p>"
+         + paragraph + "<a href=\"" + escapeHtml(authorizeUrl) + "\" style=\"display:inline-block;padding:8px 16px;border-radius:6px;"
+         + "background:#4A154B;color:#ffffff;font-weight:600;text-decoration:none\">Continue to Slack</a></p>"
+         + "<p style=\"margin:0\">This link expires in " + SlackOAuthState.LIFETIME_SECONDS / 60 + " minutes. If it has expired, run this action again.</p>");
+   }
+
+   /*******************************************************************************
+    ** Escape text for an HTML attribute or element.
+    *******************************************************************************/
+   private static String escapeHtml(String text)
+   {
+      return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;"));
    }
 
    /*******************************************************************************

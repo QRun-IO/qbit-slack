@@ -162,7 +162,11 @@ public class SlackPreferencesProvider implements UserPreferenceProviderInterface
    }
 
    /*******************************************************************************
-    ** RC.7 has no redirect result; return the authorize URL in its message field.
+    ** Core has no redirect field on an action result (checked through QQQ
+    ** 4.1.0-RC.31), so Connect and Install answer with the authorize address as
+    ** the whole message and nothing else. qqq-frontend-next sends the browser to
+    ** a message that is only an https address instead of showing it; any other
+    ** word in the message would turn it back into text to read.
     ** Row services retain ownership checks even after core has checked the row.
     *******************************************************************************/
    @Override
