@@ -121,7 +121,12 @@ There is one row per QQQ user and workspace row, unique (`userId`, `workspaceId`
 
 1. **Start** (UI API only). It's a preference-section action, **Connect Slack**, in the user's Slack
    section (core #1162), or the same action on the Connections table.
-   - It returns the Slack authorize URL.
+   - It returns the Slack authorize URL. Nobody copies it: the preference action answers with the address
+     alone, which the UI opens (see Preferences below), and the Connections table action ends on a screen
+     with one sentence, a **Continue to Slack** link and the link's lifetime.
+   - An environment without the public URL or without the Slack app secrets is refused before any state is
+     issued: "Slack is not set up in this environment", which of the two is missing, and the names of the
+     missing environment variables (never a value).
    - The `state` is a server-signed, single-use token over the user id, tenant key, nonce, mode
      (`user` or `user+bot`) and a 10-minute expiry.
    - Users who hold `slack.workspace.install` in their tenant may also request the bot scopes.
@@ -132,8 +137,11 @@ There is one row per QQQ user and workspace row, unique (`userId`, `workspaceId`
      environment variables.
    - It upserts the tenant's `slack_workspace` (bot token, when granted) and the user's `slack_connection`
      (user token and Slack user id).
-   - Then it redirects to the Preferences page with a result notice.
-   - Errors redirect with a plain message, never token text.
+   - Then it redirects to the Slack section of the Preferences page,
+     `/app/preferences?section=slack&result=connected`, which says the connection succeeded.
+   - Errors redirect there with a fixed code, `&error=<code>` (`sign_in_required`, `not_permitted`,
+     `authorization_denied`, `exchange_failed`, `connect_failed`), never provider or token text. The page
+     shows the code as words.
 3. **Disconnect** calls `auth.revoke` on the user token, then marks the row REVOKED and clears the token.
    **Uninstall** (admin) calls `apps.uninstall` or revokes the bot token, then marks the workspace
    UNINSTALLED.
@@ -540,8 +548,11 @@ qbit-slack's own Preferences section (core #1162) has:
 The section requires `slack.connect`, appears in the user menu, and rejects PATCH requests.
 Actions are filtered per session; test messages also require `slack.send`. RC.7 has no action-level
 permission property, so the section returns a filtered metadata view without mutating its shared
-registrations. Connect and Install return their authorize URL in `UserPreferenceActionResult.message`;
-RC.7 has no external-link or redirect result field, so this does not automatically navigate the client.
+registrations. Connect and Install return their authorize URL as the whole of
+`UserPreferenceActionResult.message`: core has no external-link or redirect result field (checked through
+QQQ 4.1.0-RC.31). qqq-frontend-next sends the browser to a message that is only an `https:` address
+instead of showing it, so the message must stay the address and nothing else. A typed redirect field in
+core would replace this convention.
 
 Without qbit-alerts, callers use `SendMessageAction` (`slack`, `me` or `user:<id>`) directly.
 

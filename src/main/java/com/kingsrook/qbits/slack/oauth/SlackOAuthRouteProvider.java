@@ -37,6 +37,9 @@ import io.javalin.http.Context;
  *******************************************************************************/
 public class SlackOAuthRouteProvider implements QJavalinRouteProviderInterface
 {
+   /** The Slack section of the host UI's Preferences page. */
+   public static final String RETURN_PATH = "/app/preferences?section=slack";
+
    private QInstance instance;
 
    /*******************************************************************************
@@ -137,7 +140,18 @@ public class SlackOAuthRouteProvider implements QJavalinRouteProviderInterface
          QContext.init(previous);
       }
       context.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer");
-      context.redirect(SlackRuntime.config(instance).getPublicBaseUrl().replaceAll("/+$", "")
-         + "/preferences?section=slack" + (error == null ? "&result=connected" : "&error=" + error));
+      context.redirect(returnUrl(SlackRuntime.config(instance).getPublicBaseUrl(), error));
+   }
+
+   /*******************************************************************************
+    ** Where the browser lands after Slack: the user's Slack preferences in the
+    ** host UI (/app/preferences, like every other /app path this qbit links to),
+    ** with a fixed outcome code the page turns into words. A host without a
+    ** public URL gets a path on the same origin.
+    *******************************************************************************/
+   public static String returnUrl(String publicBaseUrl, String error)
+   {
+      return ((publicBaseUrl == null ? "" : publicBaseUrl.replaceAll("/+$", ""))
+         + RETURN_PATH + (error == null ? "&result=connected" : "&error=" + error));
    }
 }
