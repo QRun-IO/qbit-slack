@@ -43,6 +43,9 @@ import org.json.JSONObject;
  *******************************************************************************/
 public final class SlackOAuthState
 {
+   /** How long an issued state, and so the authorize address that carries it, stays valid. */
+   public static final int LIFETIME_SECONDS = 600;
+
    private static final Map<String, Long> NONCES = new HashMap<>();
    private static final int CAPACITY = 10_000;
 
@@ -72,7 +75,7 @@ public final class SlackOAuthState
          throw (new IllegalArgumentException("Slack connect unavailable"));
       }
       String nonce = UUID.randomUUID().toString();
-      long expiry = now + 600;
+      long expiry = now + LIFETIME_SECONDS;
       String payload = encode(new JSONObject().put("user", user).put("tenant", Objects.toString(tenant, ""))
          .put("session", session.getUuid()).put("nonce", nonce).put("mode", mode).put("expiry", expiry).toString().getBytes(StandardCharsets.UTF_8));
       String signed = payload + "." + encode(sign(config, payload));
