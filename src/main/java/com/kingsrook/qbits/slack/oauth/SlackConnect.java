@@ -25,6 +25,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import com.kingsrook.qbits.slack.SlackQBitConfig;
 import com.kingsrook.qbits.slack.metadata.SlackTables;
 import com.kingsrook.qbits.slack.security.SlackSecrets;
@@ -35,6 +36,7 @@ import com.kingsrook.qbits.slack.support.SlackStore;
 import com.kingsrook.qbits.slack.transport.SlackResponse;
 import com.kingsrook.qqq.backend.core.context.QContext;
 import com.kingsrook.qqq.backend.core.exceptions.QException;
+import com.kingsrook.qqq.backend.core.exceptions.QUserFacingException;
 import com.kingsrook.qqq.backend.core.model.data.QRecord;
 import com.kingsrook.qqq.backend.core.model.metadata.security.RecordSecurityLock;
 import com.kingsrook.qqq.backend.core.model.session.QSession;
@@ -59,8 +61,10 @@ public final class SlackConnect
 
    /*******************************************************************************
     ** Start only for the signed-in user, never an automated or system session.
+    ** An environment without a public URL or without the Slack app secrets is
+    ** refused in words the user can act on, before any state is issued.
     *******************************************************************************/
-   public static String startUrl(String userId, String mode)
+   public static String startUrl(String userId, String mode) throws QException
    {
       QSession session = session();
       if(!session.getUser().getIdReference().equals(userId) || !session.hasPermission("slack.connect")
@@ -69,6 +73,11 @@ public final class SlackConnect
          throw (new IllegalArgumentException("Slack connect is not permitted"));
       }
       SlackQBitConfig config = SlackRuntime.config();
+      String notSetUp = notSetUp(config);
+      if(notSetUp != null)
+      {
+         throw (new QUserFacingException(notSetUp));
+      }
       String redirect = redirectUri(config);
       String state = SlackOAuthState.issue(config, session, userId, tenant(config, session), mode);
       return ("https://slack.com/oauth/v2/authorize?client_id=" + encode(SlackSecrets.get(config, config.getClientIdEnvName()))
@@ -275,13 +284,51 @@ public final class SlackConnect
    }
 
    /*******************************************************************************
+    ** Why Slack cannot be connected in this environment, or null when it can.
+    ** Connecting needs two things from the host: the public URL Slack sends the
+    ** browser back to, and the Slack app secrets (client id, client secret and
+    ** token key). The sentence says which is missing and names the environment
+    ** variables, never a value.
+    *******************************************************************************/
+   public static String notSetUp(SlackQBitConfig config)
+   {
+      boolean noUrl = config.getPublicBaseUrl() == null || config.getPublicBaseUrl().isBlank();
+      List<String> secrets = Stream.of(config.getClientIdEnvName(), config.getClientSecretEnvName(), config.getTokenKeyEnvName())
+         .filter(name -> !present(config, name)).toList();
+      if(!noUrl && secrets.isEmpty())
+      {
+         return (null);
+      }
+      String missing = noUrl && !secrets.isEmpty() ? "the public URL and the Slack app secrets are not configured"
+         : noUrl ? "the public URL is not configured" : "the Slack app secrets are not configured";
+      return ("Slack is not set up in this environment: " + missing
+         + (secrets.isEmpty() ? "." : " (missing " + String.join(", ", secrets) + ")."));
+   }
+
+   /*******************************************************************************
+    ** True when a named secret resolves to a value. The value is not kept.
+    *******************************************************************************/
+   private static boolean present(SlackQBitConfig config, String name)
+   {
+      try
+      {
+         SlackSecrets.get(config, name);
+         return (true);
+      }
+      catch(IllegalArgumentException e)
+      {
+         return (false);
+      }
+   }
+
+   /*******************************************************************************
     ** The exact redirect URI shared by start and exchange.
     *******************************************************************************/
    private static String redirectUri(SlackQBitConfig config)
    {
-      if(config.getPublicBaseUrl() == null)
+      if(config.getPublicBaseUrl() == null || config.getPublicBaseUrl().isBlank())
       {
-         throw (new IllegalArgumentException("Slack public URL is required"));
+         throw (new IllegalArgumentException("Slack is not set up in this environment: the public URL is not configured."));
       }
       return (config.getPublicBaseUrl().replaceAll("/+$", "") + config.getOauthCallbackPath());
    }
