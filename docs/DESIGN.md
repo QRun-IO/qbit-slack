@@ -96,7 +96,7 @@ use the same Slack workspace get two rows, each locked to its own tenant.
 | `botUserId`, `botScopes` | |
 | `botToken` | Encrypted (`v1:<keyId>:<base64>`). It's write-only, and its tier is HIDDEN for every role (core field access). Set only by the OAuth callback; it can't be edited |
 | `botTokenFingerprint` | The first 8 hex characters of SHA-256, for support ("ends …"). Not reversible |
-| `status` | ACTIVE / REVOKED / UNINSTALLED / ERROR |
+| `status` | ACTIVE / REVOKED / UNINSTALLED / FORGOTTEN / ERROR |
 | `readinessStatus`, `readinessCheckedAt`, `readinessSummary` | Section 8 |
 | `health`, `consecutiveFailures`, `ratePerMinute` | Section 5.3 |
 
@@ -142,9 +142,13 @@ There is one row per QQQ user and workspace row, unique (`userId`, `workspaceId`
    - Errors redirect there with a fixed code, `&error=<code>` (`sign_in_required`, `not_permitted`,
      `authorization_denied`, `exchange_failed`, `connect_failed`), never provider or token text. The page
      shows the code as words.
-3. **Disconnect** calls `auth.revoke` on the user token, then marks the row REVOKED and clears the token.
-   **Uninstall** (admin) calls `apps.uninstall` or revokes the bot token, then marks the workspace
-   UNINSTALLED.
+3. **Disconnect and revoke at Slack** calls `auth.revoke` on the user token, then marks the row REVOKED
+   and clears the token. **Disconnect here only** clears the token and marks the row DISCONNECTED
+   without calling Slack. **Forget installation here** (admin) clears the bot token and the
+   connections' tokens and marks the workspace FORGOTTEN, without calling Slack. **Uninstall from
+   Slack (all environments)** calls `apps.uninstall`, which removes the app for every environment
+   that shares the Slack app, so it needs `allowWorkspaceUninstall`, the permission
+   `slack.workspace.uninstall` and the typed workspace name; it then marks the workspace UNINSTALLED.
 4. **Revocation from Slack** (phase 2, Events API): `tokens_revoked` and `app_uninstalled` mark the rows.
    On any send, `invalid_auth`, `token_revoked` or `account_inactive` also mark them.
 
@@ -281,6 +285,7 @@ This is the only public surface. It's additive within a 0.x minor line.
 | `slack.view` | Use the app and its tables, scoped by tenant and owner locks |
 | `slack.connect` | Connect their own Slack (granted to ordinary users by default) |
 | `slack.workspace.install` | Install the bot for their tenant |
+| `slack.workspace.uninstall` | Uninstall the Slack app from the Slack workspace (all environments); also needs `allowWorkspaceUninstall` |
 | `slack.admin` | Administer workspaces, registered channels, groups and templates, and revoke connections, in their own tenant |
 | `slack.send` | Queue through the provider, API or destination for themselves. Automated sessions for an owner use the owner's permissions |
 | `slack.send.blocks` | Send raw Block Kit |

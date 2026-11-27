@@ -42,6 +42,8 @@ import com.kingsrook.qqq.backend.core.model.actions.processes.RunBackendStepOutp
 import com.kingsrook.qqq.backend.core.model.actions.processes.Status;
 import com.kingsrook.qqq.backend.core.model.data.QRecord;
 import com.kingsrook.qqq.backend.core.model.metadata.code.QCodeReference;
+import com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldMetaData;
+import com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldType;
 import com.kingsrook.qqq.backend.core.model.metadata.processes.QBackendStepMetaData;
 import com.kingsrook.qqq.backend.core.model.metadata.processes.QComponentType;
 import com.kingsrook.qqq.backend.core.model.metadata.processes.QFrontendComponentMetaData;
@@ -65,6 +67,8 @@ public final class SlackProcesses
    public static final String INSTALL = "slack_install";
    public static final String TEST_MESSAGE = "slack_test_message";
    public static final String DISCONNECT = "slack_disconnect";
+   public static final String DISCONNECT_HERE = "slack_disconnect_here";
+   public static final String FORGET = "slack_forget";
    public static final String UNINSTALL = "slack_uninstall";
    public static final String READINESS = "slack_check_readiness";
    public static final String CHECK_CHANNELS = "slack_check_channels";
@@ -73,6 +77,9 @@ public final class SlackProcesses
 
    /** The one screen of Connect Slack and Install: its HTML is the process value "continue.html". */
    public static final String CONTINUE_STEP = "continue";
+
+   /** The first screen of Uninstall: the typed workspace name that confirms it. */
+   public static final String CONFIRM_STEP = "confirm";
 
 
 
@@ -108,8 +115,10 @@ public final class SlackProcesses
             .withRepeatSeconds(config.getReadinessIntervalMinutes() * 60).withInitialDelaySeconds(1));
       }
       return (List.of(dispatch, readiness, connectAction(CONNECT, "Connect Slack"), connectAction(INSTALL, "Install for my organization"),
-         action(TEST_MESSAGE, "Send me a test message", SlackTables.CONNECTION).withMinInputRecords(1).withMaxInputRecords(1), action(DISCONNECT, "Disconnect", SlackTables.CONNECTION),
-         action(UNINSTALL, "Uninstall", SlackTables.WORKSPACE), action(READINESS, "Check readiness", SlackTables.WORKSPACE),
+         action(TEST_MESSAGE, "Send me a test message", SlackTables.CONNECTION).withMinInputRecords(1).withMaxInputRecords(1), action(DISCONNECT, "Disconnect and revoke at Slack", SlackTables.CONNECTION),
+         action(DISCONNECT_HERE, "Disconnect here only", SlackTables.CONNECTION),
+         action(FORGET, "Forget installation here", SlackTables.WORKSPACE), uninstallAction(),
+         action(READINESS, "Check readiness", SlackTables.WORKSPACE),
          action(CHECK_CHANNELS, "Check channels", SlackTables.CHANNEL)));
    }
 
@@ -205,6 +214,36 @@ public final class SlackProcesses
    }
 
    /*******************************************************************************
+    ** Uninstall asks first for the workspace name, because it removes the Slack app
+    ** from the Slack workspace for every environment that shares the app.
+    *******************************************************************************/
+   private static QProcessMetaData uninstallAction()
+   {
+      QProcessMetaData process = action(UNINSTALL, "Uninstall from Slack (all environments)", SlackTables.WORKSPACE);
+      process.withStep(0, new QFrontendStepMetaData().withName(CONFIRM_STEP).withLabel("Confirm uninstall")
+         .withComponent(new QFrontendComponentMetaData().withType(QComponentType.EDIT_FORM))
+         .withFormField(new QFieldMetaData("confirmationText", QFieldType.STRING).withLabel("Type the workspace name to confirm. This removes the Slack app from the Slack workspace for every environment that uses it.")));
+      return (process);
+   }
+
+   /*******************************************************************************
+    ** Whether the session may run this action on this row.
+    *******************************************************************************/
+   private static boolean permitted(String process, QRecord row)
+   {
+      var session = com.kingsrook.qqq.backend.core.context.QContext.getQSession();
+      boolean owner = session.hasPermission("slack.connect") && session.getUser().getIdReference().equals(row.getValueString("userId"));
+      return (switch(process)
+      {
+         case TEST_MESSAGE -> session.hasPermission("slack.send") && session.getUser().getIdReference().equals(row.getValueString("userId"));
+         case DISCONNECT, DISCONNECT_HERE -> session.hasPermission("slack.admin") || owner;
+         case UNINSTALL -> session.hasPermission(com.kingsrook.qbits.slack.permissions.SlackPermissions.UNINSTALL)
+            && Boolean.TRUE.equals(com.kingsrook.qbits.slack.support.SlackRuntime.config().getAllowWorkspaceUninstall());
+         default -> session.hasPermission("slack.admin");
+      });
+   }
+
+   /*******************************************************************************
     ** Readiness runs after storage startup; seeding preserves existing edits.
     *******************************************************************************/
    public static class ReadinessStep implements BackendStep
@@ -236,15 +275,39 @@ public final class SlackProcesses
          var session = com.kingsrook.qqq.backend.core.context.QContext.getQSession();
          for(QRecord row : input.getRecords())
          {
-            boolean permitted = TEST_MESSAGE.equals(input.getProcessName())
-               ? session.hasPermission("slack.send") && session.getUser().getIdReference().equals(row.getValueString("userId"))
-               : session.hasPermission("slack.admin") || DISCONNECT.equals(input.getProcessName())
-               && session.hasPermission("slack.connect") && session.getUser().getIdReference().equals(row.getValueString("userId"));
+            boolean permitted = permitted(input.getProcessName(), row);
+            if(UNINSTALL.equals(input.getProcessName()))
+            {
+               reviewUninstall(input, row, permitted, output);
+               continue;
+            }
             lines.add(new ProcessSummaryLine(permitted ? Status.OK : Status.INFO, 1, permitted ? "Record will be processed" : "Record not permitted"));
             if(permitted)
             {
                output.getRecords().add(row);
             }
+         }
+      }
+
+      /*******************************************************************************
+       ** Uninstall says what it does before it runs, and goes ahead only for a workspace
+       ** whose name was typed.
+       *******************************************************************************/
+      private void reviewUninstall(RunBackendStepInput input, QRecord row, boolean permitted, RunBackendStepOutput output)
+      {
+         String name = SlackConnect.expectedConfirmation(row);
+         if(!permitted)
+         {
+            lines.add(new ProcessSummaryLine(Status.INFO, 1, "Uninstalling " + name + " is not available: it is turned off in this environment, or you do not hold the slack.workspace.uninstall permission. Use Forget installation here to remove Slack from this environment only."));
+         }
+         else if(!SlackConnect.confirms(row, input.getValueString("confirmationText")))
+         {
+            lines.add(new ProcessSummaryLine(Status.WARNING, 1, "Not uninstalled: type the workspace name exactly (" + name + ") to confirm. Uninstalling removes the Slack app from the Slack workspace for every environment and application that uses this Slack app. Use Forget installation here to remove Slack from this environment only."));
+         }
+         else
+         {
+            lines.add(new ProcessSummaryLine(Status.WARNING, 1, "Will remove the Slack app from the Slack workspace " + name + " for EVERY environment and application that uses this Slack app, not only this one."));
+            output.getRecords().add(row);
          }
       }
 
@@ -290,7 +353,9 @@ public final class SlackProcesses
                   output.addValue("messageId", result.messageId());
                }
                case DISCONNECT -> SlackConnect.disconnect(row.getValueInteger("id"));
-               case UNINSTALL -> SlackConnect.uninstall(row.getValueInteger("id"));
+               case DISCONNECT_HERE -> SlackConnect.disconnectHere(row.getValueInteger("id"));
+               case FORGET -> SlackConnect.forget(row.getValueInteger("id"));
+               case UNINSTALL -> SlackConnect.uninstall(row.getValueInteger("id"), input.getValueString("confirmationText"));
                case READINESS ->
                {
                   if(!com.kingsrook.qqq.backend.core.context.QContext.getQSession().hasPermission("slack.admin"))

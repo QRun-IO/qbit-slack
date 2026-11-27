@@ -77,8 +77,10 @@ public class SlackPreferencesProvider implements UserPreferenceProviderInterface
          .withAction(action(SlackProcesses.CONNECT, "Connect Slack", UserPreferenceActionScope.SECTION))
          .withAction(action(SlackProcesses.INSTALL, "Install for my organization", UserPreferenceActionScope.SECTION))
          .withAction(action(SlackProcesses.TEST_MESSAGE, "Send me a test message", UserPreferenceActionScope.ROW))
-         .withAction(action(SlackProcesses.DISCONNECT, "Disconnect", UserPreferenceActionScope.ROW)
-            .withIsDestructive(true).withConfirmationText("Disconnect this Slack connection?")));
+         .withAction(action(SlackProcesses.DISCONNECT_HERE, "Disconnect here only", UserPreferenceActionScope.ROW)
+            .withIsDestructive(true).withConfirmationText("Forget this Slack connection in this application only? Slack is not contacted, so your connection in other applications and environments that share this Slack app keeps working."))
+         .withAction(action(SlackProcesses.DISCONNECT, "Disconnect and revoke at Slack", UserPreferenceActionScope.ROW)
+            .withIsDestructive(true).withConfirmationText("Revoke this Slack connection at Slack? Slack may have given the same token to every application and environment that shares this Slack app, so the connection can stop working in all of them. To disconnect only here, choose Disconnect here only.")));
    }
 
    /*******************************************************************************
@@ -118,7 +120,7 @@ public class SlackPreferencesProvider implements UserPreferenceProviderInterface
       }
       return (switch(action)
       {
-         case SlackProcesses.CONNECT, SlackProcesses.DISCONNECT -> true;
+         case SlackProcesses.CONNECT, SlackProcesses.DISCONNECT, SlackProcesses.DISCONNECT_HERE -> true;
          case SlackProcesses.INSTALL -> SlackPermissionChecker.has(SlackPermissions.INSTALL);
          case SlackProcesses.TEST_MESSAGE -> SlackPermissionChecker.has(SlackPermissions.SEND);
          default -> false;
@@ -134,7 +136,7 @@ public class SlackPreferencesProvider implements UserPreferenceProviderInterface
       SlackPreferences.Section section = new SlackPreferences().section();
       List<UserPreferenceRow> rows = new ArrayList<>();
       Set<String> rowActions = section.actions().stream()
-         .filter(name -> Set.of(SlackProcesses.DISCONNECT, SlackProcesses.TEST_MESSAGE).contains(name))
+         .filter(name -> Set.of(SlackProcesses.DISCONNECT, SlackProcesses.DISCONNECT_HERE, SlackProcesses.TEST_MESSAGE).contains(name))
          .collect(Collectors.toSet());
       for(QRecord connection : section.connections())
       {
@@ -145,7 +147,7 @@ public class SlackPreferencesProvider implements UserPreferenceProviderInterface
          values.put("connectedAt", connection.getValue("connectedAt"));
          rows.add(new UserPreferenceRow().withKey(connection.getValueString("id")).withLabel(workspace).withValues(values)
             .withReadOnlyFieldNames(FIELDS).withReadOnlyReason("Use the connection actions to make changes.")
-            .withActionNames("REVOKED".equals(connection.getValueString("status")) ? Set.of() : rowActions));
+            .withActionNames(Set.of("REVOKED", "DISCONNECTED").contains(connection.getValueString("status")) ? Set.of() : rowActions));
       }
       UserPreferenceValues values = new UserPreferenceValues();
       values.getLists().put("connections", rows);
@@ -198,7 +200,12 @@ public class SlackPreferencesProvider implements UserPreferenceProviderInterface
       if(SlackProcesses.DISCONNECT.equals(action))
       {
          SlackConnect.disconnect(id);
-         return (new UserPreferenceActionResult().withMessage("Slack disconnected."));
+         return (new UserPreferenceActionResult().withMessage("Slack connection revoked at Slack."));
+      }
+      if(SlackProcesses.DISCONNECT_HERE.equals(action))
+      {
+         SlackConnect.disconnectHere(id);
+         return (new UserPreferenceActionResult().withMessage("Slack disconnected here. Other applications that share this Slack app are not affected."));
       }
       SlackSendResult result = SlackPreferences.testMessage(id);
       if(result.status() == SlackSendResult.Status.REFUSED)

@@ -98,6 +98,7 @@ public class SlackQBitConfig implements QBitConfig
    private Long maxAttachmentBytes = 50L * 1024 * 1024;
    private String slackApiBaseUrl = "https://slack.com/api";
    private String publicBaseUrl;
+   private Boolean allowWorkspaceUninstall = false;
    private Integer connectTimeoutSeconds = 5;
    private Integer requestTimeoutSeconds = 15;
 
@@ -652,6 +653,31 @@ public class SlackQBitConfig implements QBitConfig
    public SlackQBitConfig withPublicBaseUrl(String publicBaseUrl)
    {
       this.publicBaseUrl = publicBaseUrl;
+      return (this);
+   }
+
+
+
+   /*******************************************************************************
+    ** Whether this environment may call Slack's apps.uninstall.  Off by default: that
+    ** call removes the Slack app from the Slack workspace for every environment and
+    ** application that shares it, so a host opts in (in the environment that owns the
+    ** Slack app) and its administrators still need slack.workspace.uninstall and must
+    ** type the workspace name.  "Forget installation here" never needs this.
+    *******************************************************************************/
+   public Boolean getAllowWorkspaceUninstall()
+   {
+      return (this.allowWorkspaceUninstall);
+   }
+
+
+
+   /*******************************************************************************
+    ** Fluent setter for allowWorkspaceUninstall
+    *******************************************************************************/
+   public SlackQBitConfig withAllowWorkspaceUninstall(Boolean allowWorkspaceUninstall)
+   {
+      this.allowWorkspaceUninstall = allowWorkspaceUninstall;
       return (this);
    }
 

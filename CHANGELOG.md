@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+- **Removing Slack from one environment no longer takes it away from the others that share the Slack app (#36).** Uninstall used to call `apps.uninstall`, which removes the app from the Slack workspace for every environment and application that installed it; Disconnect calls `auth.revoke`, which can end the same user token elsewhere. Now:
+  - **Forget installation here** (`slack_forget`, administration permission) deletes this environment's bot token and the user tokens of its connections and marks them FORGOTTEN and DISCONNECTED. It never calls Slack.
+  - **Disconnect here only** (`slack_disconnect_here`, also a row action in the user's Slack preferences) deletes this environment's copy of the user token and marks the connection DISCONNECTED, without `auth.revoke`. **Disconnect** is now labeled **Disconnect and revoke at Slack**, and its confirmation says that other environments sharing the app can be affected.
+  - **Uninstall from Slack (all environments)** (`slack_uninstall`) is opt-in and gated three ways: the host sets `SlackQBitConfig.withAllowWorkspaceUninstall(true)` (default `false`, so only the environment that owns the Slack app should turn it on); the session needs the new permission `slack.workspace.uninstall` (`slack.admin` alone is no longer enough); and the user types the workspace name (or Slack team id) on a first screen, after a Review that says it removes the app for every environment. A refusal never reaches Slack. After an uninstall the workspace's connections are cleared locally too.
+  - New statuses: workspace `FORGOTTEN`, connection `DISCONNECTED`. Everything that is not `ACTIVE` is already treated as unusable.
 - `SlackDeliveryDestination` now implements the QQQ 4.1 core delivery SPI (`com.kingsrook.qqq.backend.core.delivery`, qqq#1205) and the producer registers it as `slack` in the core `DeliveryDestinationsMetaData` registry; the stand-in SPI copy is removed.
 - `SlackPayloadGuard` uses core `ClassifiedValues` for field classification and `ClassifiedValueTokens.changed()` for tokenized restricted values (qqq#1142), replacing its stand-in logic.
 

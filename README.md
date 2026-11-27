@@ -31,6 +31,22 @@ See [docs/DESIGN.md](docs/DESIGN.md), sections 3 to 14. The tables are prefixed 
 permissions `slack.`. Secrets are environment-variable names only: `SLACK_CLIENT_ID`,
 `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` and `SLACK_TOKEN_KEY`.
 
+## Several environments, one Slack app
+
+Hosts often run development, staging and production against one Slack app in one Slack workspace.
+Each environment keeps its own workspace and connection records, but Slack sees one installed app:
+
+- **Forget installation here** and **Disconnect here only** remove Slack from one environment and never
+  call Slack, so the others keep working. Use them to retire a non-production installation.
+- **Uninstall from Slack (all environments)** calls `apps.uninstall` and ends the app for every
+  environment. It is off unless the host calls `withAllowWorkspaceUninstall(true)` (do that only in the
+  environment that owns the Slack app), needs the `slack.workspace.uninstall` permission and asks for
+  the workspace name.
+- **Disconnect and revoke at Slack** calls `auth.revoke`; if Slack issued the same user token to the
+  other environments, their connection for that user can stop too.
+- Events and interactivity have one request URL per Slack app, so only one environment receives
+  them; point it at the environment that should handle button clicks and revocation events.
+
 ## Setup and starter data
 
 No Liquibase changelog or host include is needed: the qbit seeds its own data at startup. The three
