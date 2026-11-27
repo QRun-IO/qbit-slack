@@ -68,7 +68,7 @@ class SlackPreferencesTest
             java.util.List.of(Map.of("key", String.valueOf(alice), "values", Map.of("status", "REVOKED")))))))
             .isInstanceOf(QBadRequestException.class).hasMessageContaining("can't be changed");
          assertThatThrownBy(() -> action.patchSection("slack", Map.of())).isInstanceOf(QBadRequestException.class).hasMessageContaining("can't be changed");
-         for(String name : Set.of(SlackProcesses.DISCONNECT, SlackProcesses.TEST_MESSAGE))
+         for(String name : Set.of(SlackProcesses.DISCONNECT, SlackProcesses.DISCONNECT_HERE, SlackProcesses.TEST_MESSAGE))
          {
             assertThatThrownBy(() -> action.runAction("slack", name, Map.of("rowKey", String.valueOf(bob))))
                .isInstanceOf(QBadRequestException.class).hasMessageContaining("isn't available for this row");
@@ -94,9 +94,9 @@ class SlackPreferencesTest
          session.setPermissions(Set.of(SlackPermissions.CONNECT));
          var action = new UserPreferencesAction();
          assertThat(action.getSection("slack").getSection().getActions()).extracting(UserPreferenceActionMetaData::getName)
-            .containsExactly(SlackProcesses.CONNECT, SlackProcesses.DISCONNECT);
+            .containsExactly(SlackProcesses.CONNECT, SlackProcesses.DISCONNECT_HERE, SlackProcesses.DISCONNECT);
          assertThat(action.getSection("slack").getValues().getLists().get("connections").get(0).getActionNames())
-            .containsExactly(SlackProcesses.DISCONNECT);
+            .containsExactlyInAnyOrder(SlackProcesses.DISCONNECT, SlackProcesses.DISCONNECT_HERE);
          assertThatThrownBy(() -> action.runAction("slack", SlackProcesses.INSTALL, Map.of())).isInstanceOf(QNotFoundException.class);
          assertThatThrownBy(() -> action.runAction("slack", SlackProcesses.TEST_MESSAGE, Map.of("rowKey", String.valueOf(own))))
             .isInstanceOf(QNotFoundException.class);

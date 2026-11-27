@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import com.kingsrook.qbits.slack.SlackQBitConfig;
 import com.kingsrook.qbits.slack.metadata.SlackTables;
+import com.kingsrook.qbits.slack.permissions.SlackPermissions;
 import com.kingsrook.qbits.slack.security.SlackSecrets;
 import com.kingsrook.qbits.slack.security.SlackTokenCipher;
 import com.kingsrook.qbits.slack.security.SlackTokens;
@@ -213,16 +214,15 @@ public final class SlackConnect
    }
 
    /*******************************************************************************
-    ** Revoke a visible owned connection, or an admin's tenant-visible connection.
+    ** Disconnect a visible owned connection (or an admin's tenant-visible one) and
+    ** revoke its user token at Slack (auth.revoke).  Slack may have issued the same
+    ** user token to every environment that shares the Slack app, so this can end the
+    ** connection of that user in the other environments too; disconnectHere is the
+    ** local-only alternative.
     *******************************************************************************/
    public static void disconnect(Integer id) throws QException
    {
-      QSession session = session();
-      QRecord row = visible(SlackTables.CONNECTION, id);
-      if(!session.hasPermission("slack.admin") && (!session.hasPermission("slack.connect") || !session.getUser().getIdReference().equals(row.getValueString("userId"))))
-      {
-         throw (new QException("Slack disconnect is not permitted"));
-      }
+      permittedConnection(id, "Slack disconnect is not permitted");
       SlackQBitConfig config = SlackRuntime.config();
       if(SlackStore.getWithToken(SlackTables.CONNECTION, id).getValueString("userToken") != null)
       {
@@ -232,29 +232,131 @@ public final class SlackConnect
             throw (new QException("Slack revocation failed"));
          }
       }
-      SlackStore.update(SlackTables.CONNECTION, new QRecord().withValue("id", id).withValue("status", "REVOKED")
+      clearConnection(id, "REVOKED");
+   }
+
+   /*******************************************************************************
+    ** Disconnect here only: forget this environment's copy of the user token and mark
+    ** the connection DISCONNECTED, without calling Slack.  Other environments that
+    ** share the Slack app keep their connections; the token itself stays valid at
+    ** Slack until it is revoked there or the user removes the app.
+    *******************************************************************************/
+   public static void disconnectHere(Integer id) throws QException
+   {
+      permittedConnection(id, "Slack disconnect is not permitted");
+      clearConnection(id, "DISCONNECTED");
+   }
+
+   /*******************************************************************************
+    ** A visible connection the session may disconnect: its own, or any for an admin.
+    *******************************************************************************/
+   private static QRecord permittedConnection(Integer id, String refusal) throws QException
+   {
+      QSession session = session();
+      QRecord row = visible(SlackTables.CONNECTION, id);
+      if(!session.hasPermission("slack.admin") && (!session.hasPermission("slack.connect") || !session.getUser().getIdReference().equals(row.getValueString("userId"))))
+      {
+         throw (new QException(refusal));
+      }
+      return (row);
+   }
+
+   /*******************************************************************************
+    ** Drop the stored user token of a connection and set its status.
+    *******************************************************************************/
+   private static void clearConnection(Integer id, String status) throws QException
+   {
+      SlackStore.update(SlackTables.CONNECTION, new QRecord().withValue("id", id).withValue("status", status)
          .withValue("userToken", null).withValue("userTokenFingerprint", null).withValue("revokedAt", SlackRuntime.clock().instant()), null);
    }
 
    /*******************************************************************************
-    ** Uninstall only within the administrator's visible tenant.
+    ** Forget this installation here: delete this environment's stored bot token and the
+    ** user tokens of the workspace's connections, and mark them FORGOTTEN and
+    ** DISCONNECTED.  Slack is not called, so the Slack app stays installed in the Slack
+    ** workspace and every other environment that shares it keeps working.  Within the
+    ** administrator's visible tenant.
     *******************************************************************************/
-   public static void uninstall(Integer id) throws QException
+   public static void forget(Integer id) throws QException
    {
       if(!session().hasPermission("slack.admin"))
       {
-         throw (new QException("Slack uninstall is not permitted"));
+         throw (new QException("Forgetting a Slack installation is not permitted"));
       }
       visible(SlackTables.WORKSPACE, id);
+      forgetLocally(id, "FORGOTTEN");
+   }
+
+   /*******************************************************************************
+    ** Remove the Slack app from the Slack workspace (apps.uninstall).  That ends the
+    ** app for EVERY environment and application that uses this Slack app, not just this
+    ** one, so it is gated three ways: the host must have opted in
+    ** (allowWorkspaceUninstall), the session needs slack.workspace.uninstall (slack.admin
+    ** is not enough), and the caller must type the workspace's name (or Slack team id).
+    ** For this environment alone use forget.  Within the administrator's visible tenant.
+    *******************************************************************************/
+   public static void uninstall(Integer id, String confirmation) throws QException
+   {
       SlackQBitConfig config = SlackRuntime.config();
+      if(!Boolean.TRUE.equals(config.getAllowWorkspaceUninstall()))
+      {
+         throw (new QException("Uninstalling the Slack app from the Slack workspace is turned off in this environment, because it would end Slack for every environment that shares the app. Use Forget installation here, or have the environment that owns the Slack app turn it on."));
+      }
+      if(!session().hasPermission(SlackPermissions.UNINSTALL))
+      {
+         throw (new QException("Slack uninstall is not permitted"));
+      }
+      QRecord workspace = visible(SlackTables.WORKSPACE, id);
+      if(!confirms(workspace, confirmation))
+      {
+         throw (new QException("To uninstall, type the workspace name exactly: " + expectedConfirmation(workspace)));
+      }
       SlackResponse response = SlackRuntime.client(config).appsUninstall(SlackTokens.botToken(config, id),
          SlackSecrets.get(config, config.getClientIdEnvName()), SlackSecrets.get(config, config.getClientSecretEnvName()));
       if(!response.isOk())
       {
          throw (new QException("Slack uninstall failed"));
       }
-      SlackStore.update(SlackTables.WORKSPACE, new QRecord().withValue("id", id).withValue("status", "UNINSTALLED")
+      forgetLocally(id, "UNINSTALLED");
+   }
+
+   /*******************************************************************************
+    ** What a caller types to confirm an uninstall: the workspace name, or its Slack
+    ** team id when it has no name.
+    *******************************************************************************/
+   public static String expectedConfirmation(QRecord workspace)
+   {
+      String name = workspace.getValueString("teamName");
+      return (name == null || name.isBlank() ? workspace.getValueString("teamId") : name);
+   }
+
+   /*******************************************************************************
+    ** Whether the typed text names the workspace (exactly, ignoring surrounding space;
+    ** the team id is accepted too).
+    *******************************************************************************/
+   public static boolean confirms(QRecord workspace, String confirmation)
+   {
+      if(confirmation == null || confirmation.isBlank())
+      {
+         return (false);
+      }
+      String typed = confirmation.trim();
+      return (typed.equals(expectedConfirmation(workspace)) || typed.equals(workspace.getValueString("teamId")));
+   }
+
+   /*******************************************************************************
+    ** Delete the bot token of a workspace row and the user tokens of its connections,
+    ** here only.
+    *******************************************************************************/
+   private static void forgetLocally(Integer id, String status) throws QException
+   {
+      SlackStore.update(SlackTables.WORKSPACE, new QRecord().withValue("id", id).withValue("status", status)
          .withValue("botToken", null).withValue("botTokenFingerprint", null), null);
+      for(QRecord connection : SlackStore.query(SlackTables.CONNECTION, SlackStore.equal("workspaceId", id)))
+      {
+         clearConnection(connection.getValueInteger("id"), "FORGOTTEN".equals(status) ? "DISCONNECTED" : "REVOKED");
+      }
+      SlackRuntime.membership().clear();
    }
 
    /*******************************************************************************

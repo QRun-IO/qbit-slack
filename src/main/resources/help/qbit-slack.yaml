@@ -413,13 +413,21 @@ entries:
   content: |
     Select one of your own records in **{{label:slack_connection}}**, then choose **{{label:slack_test_message}}**. Review the selection before continuing. You need permission to send messages. The action queues a test for delivery; check **{{label:slack_message}}** and its attempts if the test does not arrive in Slack.
 - key: process:slack_disconnect;slot:help
-  summary: "Revoke the selected personal Slack connections."
+  summary: "Revoke the selected personal Slack connections at Slack."
   content: |
-    Select the connections you want to revoke and choose **{{label:slack_disconnect}}**. Review the selected records before continuing. You can disconnect your own account with connection permission; administrators can manage other connections they can access. Use **{{label:slack_connect}}** again if you later need to restore your personal connection.
+    Select the connections you want to revoke and choose **{{label:slack_disconnect}}**. Review the selected records before continuing. This asks Slack to revoke the token. When several applications or environments share one Slack app, Slack may have given them the same token, so the connection can stop working in all of them. Use **{{label:slack_disconnect_here}}** when you only want to forget the connection in this application. You can disconnect your own account with connection permission; administrators can manage other connections they can access. Use **{{label:slack_connect}}** again if you later need to restore your personal connection.
+- key: process:slack_disconnect_here;slot:help
+  summary: "Forget the selected Slack connections in this application only."
+  content: |
+    Select the connections and choose **{{label:slack_disconnect_here}}**. This deletes the token stored by this application and marks the connection disconnected. Slack is not contacted, so other applications and environments that share the Slack app keep their connections. Use **{{label:slack_disconnect}}** to revoke the token at Slack as well.
+- key: process:slack_forget;slot:help
+  summary: "Remove Slack from this application only, leaving the Slack app installed."
+  content: |
+    As an administrator, select the workspace installations and choose **{{label:slack_forget}}**. This deletes the bot token stored by this application and the user tokens of its connections, and marks them forgotten. Slack is not contacted: the Slack app stays installed in the Slack workspace and every other environment that shares it keeps working. This is the safe way to retire a development or staging installation. Install again later from **{{label:slack_connection}}** if needed.
 - key: process:slack_uninstall;slot:help
-  summary: "Remove the Slack app installation for the selected workspaces."
+  summary: "Remove the Slack app from the Slack workspace for every environment that shares it."
   content: |
-    As an administrator, select the workspace installations you want to remove and choose **{{label:slack_uninstall}}**. Review the selected records before continuing. This action removes the workspace installation, rather than just disconnecting your own account. Use **{{label:slack_disconnect}}** in **{{label:slack_connection}}** when you only want to revoke a personal connection.
+    This calls Slack apps.uninstall, which removes the Slack app from the Slack workspace for **every** environment and application that uses this Slack app, not only this one. It is off unless the host turns it on in the environment that owns the Slack app, it needs the slack.workspace.uninstall permission, and you must type the workspace name to confirm. To remove Slack from this application only, use **{{label:slack_forget}}**.
 - key: process:slack_check_readiness;slot:help
   summary: "Check workspace setup, permissions and registered Slack destinations."
   content: |
