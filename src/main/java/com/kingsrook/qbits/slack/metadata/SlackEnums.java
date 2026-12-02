@@ -85,6 +85,7 @@ public final class SlackEnums
       ACTIVE,
       REVOKED,
       UNINSTALLED,
+      FORGOTTEN,
       ERROR
    }
 

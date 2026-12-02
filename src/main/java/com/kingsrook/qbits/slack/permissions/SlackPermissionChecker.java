@@ -99,12 +99,13 @@ public class SlackPermissionChecker implements CustomPermissionChecker
       {
          needed = switch(process.getName())
          {
-            case SlackProcesses.CONNECT, SlackProcesses.DISCONNECT -> SlackPermissions.CONNECT;
+            case SlackProcesses.CONNECT, SlackProcesses.DISCONNECT, SlackProcesses.DISCONNECT_HERE -> SlackPermissions.CONNECT;
+            case SlackProcesses.UNINSTALL -> SlackPermissions.UNINSTALL;
             case SlackProcesses.INSTALL -> SlackPermissions.INSTALL;
             case SlackProcesses.TEST_MESSAGE -> SlackPermissions.SEND;
             default -> SlackPermissions.ADMIN;
          };
-         if(SlackProcesses.DISCONNECT.equals(process.getName()) && has(SlackPermissions.ADMIN))
+         if((SlackProcesses.DISCONNECT.equals(process.getName()) || SlackProcesses.DISCONNECT_HERE.equals(process.getName())) && has(SlackPermissions.ADMIN))
          {
             return;
          }

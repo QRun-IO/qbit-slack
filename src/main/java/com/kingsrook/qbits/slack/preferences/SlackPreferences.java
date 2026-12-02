@@ -62,6 +62,7 @@ public class SlackPreferences
       {
          actions.add(SlackProcesses.CONNECT);
          actions.add(SlackProcesses.DISCONNECT);
+         actions.add(SlackProcesses.DISCONNECT_HERE);
       }
       if(SlackPermissionChecker.has(SlackPermissions.SEND))
       {

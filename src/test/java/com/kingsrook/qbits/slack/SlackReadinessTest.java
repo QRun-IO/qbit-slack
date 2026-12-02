@@ -242,7 +242,8 @@ class SlackReadinessTest
       {
          int workspace = env.workspace("T1", null, "xoxb-test", "UBOT");
          int connection = env.connection("alice", workspace, "UA", "xoxp-test");
-         env.asOwner("alice").withPermissions("slack.admin", "slack.connect");
+         env.asOwner("alice").withPermissions("slack.admin", "slack.connect", "slack.workspace.uninstall");
+         env.config().withAllowWorkspaceUninstall(true);
          env.slack().script("auth.test", new FakeSlackServer.Reply(200, "{\"ok\":true,\"team_id\":\"T1\"}", Map.of("x-oauth-scopes", SlackConnect.BOT_SCOPES)));
          action(SlackProcesses.READINESS, workspace);
          QRecord row = SlackStore.get(SlackTables.WORKSPACE, workspace);
@@ -253,7 +254,8 @@ class SlackReadinessTest
          assertThat(env.slack().requests("auth.revoke")).hasSize(1);
          assertThat(SlackStore.getWithToken(SlackTables.CONNECTION, connection).getValueString("userToken")).isNull();
          assertThat(SlackStore.get(SlackTables.CONNECTION, connection).getValueString("status")).isEqualTo("REVOKED");
-         action(SlackProcesses.UNINSTALL, workspace);
+         action(SlackProcesses.UNINSTALL, workspace, "Team T1");
+         assertThat(env.slack().requests("apps.uninstall")).hasSize(1);
          assertThat(SlackStore.getWithToken(SlackTables.WORKSPACE, workspace).getValueString("botToken")).isNull();
          assertThat(SlackStore.get(SlackTables.WORKSPACE, workspace).getValueString("status")).isEqualTo("UNINSTALLED");
       }
@@ -264,7 +266,16 @@ class SlackReadinessTest
     *******************************************************************************/
    private void action(String name, int id) throws Exception
    {
+      action(name, id, null);
+   }
+
+   /*******************************************************************************
+    ** The same, with the text typed on the confirmation screen.
+    *******************************************************************************/
+   private void action(String name, int id, String confirmationText) throws Exception
+   {
       var input = new RunBackendStepInput().withProcessName(name);
+      input.addValue("confirmationText", confirmationText);
       input.setRecords(List.of(new QRecord().withValue("id", id)));
       new SlackProcesses.ActionLoad().runOnePage(input, new RunBackendStepOutput().withRecords(new ArrayList<>()));
    }

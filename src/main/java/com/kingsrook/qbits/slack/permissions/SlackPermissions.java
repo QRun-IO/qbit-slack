@@ -31,10 +31,11 @@ public final class SlackPermissions
    public static final String CONNECT = "slack.connect";
    public static final String INSTALL = "slack.workspace.install";
    public static final String ADMIN = "slack.admin";
+   public static final String UNINSTALL = "slack.workspace.uninstall";
    public static final String SEND = "slack.send";
    public static final String BLOCKS = "slack.send.blocks";
    public static final String BODY = "slack.message.body";
-   public static final List<String> ALL = List.of(VIEW, CONNECT, INSTALL, ADMIN, SEND, BLOCKS, BODY);
+   public static final List<String> ALL = List.of(VIEW, CONNECT, INSTALL, ADMIN, UNINSTALL, SEND, BLOCKS, BODY);
 
    /*******************************************************************************
     ** Utility class.

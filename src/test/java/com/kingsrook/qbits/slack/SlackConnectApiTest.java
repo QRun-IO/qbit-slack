@@ -98,7 +98,7 @@ class SlackConnectApiTest
       {
          SlackTestEnv.TestAuthCustomizer.TENANTS.put("alice", 1);
          env.asOwner("alice");
-         QContext.getQSession().withPermissions("slack.connect", "slack.workspace.install", "slack.admin");
+         QContext.getQSession().withPermissions("slack.connect", "slack.workspace.install", "slack.admin", "slack.workspace.uninstall");
          String url = SlackConnect.startUrl("alice", "user+bot");
          assertThat(url).contains("user_scope=", "scope=", "redirect_uri=");
          env.slack().script("oauth.v2.access", FakeSlackServer.Reply.of(200,
@@ -119,7 +119,12 @@ class SlackConnectApiTest
          assertThatThrownBy(() -> SlackApi.connectionsFor("bob")).isInstanceOf(IllegalArgumentException.class);
          SlackConnect.disconnect(id);
          assertThat(SlackStore.getWithToken(SlackTables.CONNECTION, id).getValueString("userToken")).isNull();
-         SlackConnect.uninstall(workspaceId);
+         assertThatThrownBy(() -> SlackConnect.uninstall(workspaceId, "Workspace")).hasMessageContaining("turned off");
+         assertThat(env.slack().requests("apps.uninstall")).as("off by default: Slack is not called").isEmpty();
+         env.config().withAllowWorkspaceUninstall(true);
+         assertThatThrownBy(() -> SlackConnect.uninstall(workspaceId, "Wrong name")).hasMessageContaining("type the workspace name exactly: Workspace");
+         SlackConnect.uninstall(workspaceId, "Workspace");
+         assertThat(env.slack().requests("apps.uninstall")).hasSize(1);
          assertThat(SlackStore.getWithToken(SlackTables.WORKSPACE, workspaceId).getValueString("botToken")).isNull();
          assertThat(logs.lines().toString()).doesNotContain("OAUTH-CANARY", "fake-application-secret");
       }
