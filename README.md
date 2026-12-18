@@ -1,5 +1,7 @@
 # QBit Slack
 
+**Local candidate** 0.1.0-RC.10 uses Java 21 and QQQ 4.3.0-RC.1 through `qbit-build-parent` 3.0.0-RC.1. The pinned Gitea workflow runs verification with publishing disabled.
+
 Slack for a QQQ system. Users connect their own Slack accounts, and organization admins install the
 app for their own workspace. The qbit registers a core messaging provider (`slack`) and a delivery
 destination, so any process, scheduled job, report or export can send to a Slack DM or channel through
@@ -12,7 +14,7 @@ Design: [docs/DESIGN.md](docs/DESIGN.md).
 ## Requirements
 
 - Java 21
-- QQQ 4.1 (currently built against 4.1.0-RC.7)
+- QQQ 4.3.0-RC.1
 - A Slack app created from [docs/slack-app-manifest.yaml](docs/slack-app-manifest.yaml)
 
 ## Install
@@ -93,3 +95,12 @@ Slack's produced metadata to check coverage, keys, summaries and live references
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Build, install and use the QQQ 4.3 candidate
+
+Use Java 21. Make sure Maven can resolve QQQ 4.3.0-RC.1, qbit-build-parent 3.0.0-RC.1 and any required sibling QBits.
+Run `bash ./mvnw -B install` from the repository root to test and install the candidate locally.
+Add `com.kingsrook.qbits:qbit-slack:0.1.0-RC.10` to a test application. The entry point is `com.kingsrook.qbits.slack.SlackQBitProducer`.
+
+The release target is the Product tier of KofTwentyTwo standards 1.2.1. Certification is pending.
+See [contribution guidelines](CONTRIBUTING.md) and [security reporting and support](SECURITY.md).

@@ -1,4 +1,9 @@
 /*
+ * Copyright (c) 2021-2025 Kingsrook, LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * QQQ - Low-code Application Framework for Engineers.
  * Copyright (C) 2021-2025.  Kingsrook, LLC
  * 651 N Broad St Ste 205 # 6917 | Middletown DE 19709 | United States
@@ -37,6 +42,7 @@ import com.kingsrook.qbits.slack.support.SlackRuntime;
 import com.kingsrook.qbits.slack.template.SlackTemplates;
 import com.kingsrook.qqq.backend.core.context.QContext;
 import com.kingsrook.qqq.backend.core.instances.AbstractQQQApplication;
+import com.kingsrook.qqq.backend.core.logging.QLogger;
 import com.kingsrook.qqq.backend.core.model.data.QRecord;
 import com.kingsrook.qqq.backend.core.model.metadata.QAuthenticationType;
 import com.kingsrook.qqq.backend.core.model.metadata.QInstance;
@@ -54,6 +60,8 @@ import com.kingsrook.qqq.middleware.javalin.QApplicationJavalinServer;
  *******************************************************************************/
 public class SlackDemoServer extends AbstractQQQApplication
 {
+   private static final QLogger LOG = QLogger.getLogger(SlackDemoServer.class);
+
    private final QInstance instance;
 
    /*******************************************************************************
@@ -167,6 +175,6 @@ public class SlackDemoServer extends AbstractQQQApplication
       modules.put(QAuthenticationType.FULLY_ANONYMOUS.getName(), DemoAuthenticationModule.class.getName());
       QContext.clear();
       new QApplicationJavalinServer(new SlackDemoServer(instance)).withPort(port).withServeFrontendNext(true).start();
-      System.out.println("Slack demo: http://localhost:" + port + "/app/slack");
+      LOG.info("Slack demo running at http://localhost:" + port + "/app/slack");
    }
 }

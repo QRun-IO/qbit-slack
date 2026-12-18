@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+- Build 0.1.0-RC.10 locally against QQQ 4.3.0-RC.1 with `qbit-build-parent` 3.0.0-RC.1 and verify-only Gitea checks.
+- Use the project logger for the demo startup URL and validate the test time zone with `ZoneId`.
 - **Removing Slack from one environment no longer takes it away from the others that share the Slack app (#36).** Uninstall used to call `apps.uninstall`, which removes the app from the Slack workspace for every environment and application that installed it; Disconnect calls `auth.revoke`, which can end the same user token elsewhere. Now:
   - **Forget installation here** (`slack_forget`, administration permission) deletes this environment's bot token and the user tokens of its connections and marks them FORGOTTEN and DISCONNECTED. It never calls Slack.
   - **Disconnect here only** (`slack_disconnect_here`, also a row action in the user's Slack preferences) deletes this environment's copy of the user token and marks the connection DISCONNECTED, without `auth.revoke`. **Disconnect** is now labeled **Disconnect and revoke at Slack**, and its confirmation says that other environments sharing the app can be affected.

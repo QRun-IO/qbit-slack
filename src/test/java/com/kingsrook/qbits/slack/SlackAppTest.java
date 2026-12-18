@@ -1,4 +1,9 @@
 /*
+ * Copyright (c) 2021-2025 Kingsrook, LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * QQQ - Low-code Application Framework for Engineers.
  * Copyright (C) 2021-2025.  Kingsrook, LLC
  * 651 N Broad St Ste 205 # 6917 | Middletown DE 19709 | United States
@@ -23,6 +28,7 @@ package com.kingsrook.qbits.slack;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -132,7 +138,7 @@ class SlackAppTest
          }
          env.asOwner("alice");
          assertThat(SlackHome.count("SENT", "alice", "createDate")).isEqualTo(12);
-         QContext.getQSession().withValue(QSession.VALUE_KEY_USER_TIMEZONE, "America/Chicago");
+         QContext.getQSession().withValue(QSession.VALUE_KEY_USER_TIMEZONE, ZoneId.of("America/Chicago").getId());
          TableData connections = (TableData) SlackHome.render(SlackApp.HOME_WIDGET);
          assertThat(connections.getRows()).hasSize(1);
          assertThat(connections.getRows().getFirst().get("workspace").toString()).contains("Team T1", "/app/slack_connection/");

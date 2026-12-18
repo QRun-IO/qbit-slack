@@ -1,0 +1,5 @@
+# Reviewed historical Gitleaks matches. Each entry is limited to one commit, path, rule and line.
+# Recheck against source before changing an entry. Keep new occurrences visible.
+
+# SlackAppTest sets a recognized US time zone on a test session.
+cbac87b0d8c2becd8b4bb80f5eca696d2cfd7c36:src/test/java/com/kingsrook/qbits/slack/SlackAppTest.java:generic-api-key:136
