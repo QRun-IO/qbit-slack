@@ -1,42 +1,106 @@
-# QBit Template: Extension
+# QBit Slack
 
-Template repository for creating QQQ Extension QBits - infrastructure extensions, customizers, and action handlers.
+**Build** 0.1.0 uses Java 21 and QQQ 4.3.1 through `qbit-build-parent` 3.0.0.
 
-## What is an Extension QBit?
+Slack for a QQQ system. Users connect their own Slack accounts, and organization admins install the
+app for their own workspace. The qbit registers a core messaging provider (`slack`) and a delivery
+destination, so any process, scheduled job, report or export can send to a Slack DM or channel through
+core alone. Every message is authorized as its owning user at send time, so the qbit is safe for
+deployments with many tenants. Delivery uses a durable outbox with Slack rate-limit handling, and
+classified PHI and PII never reach Slack.
 
-Extension QBits extend or enhance how QQQ operates at the infrastructure/framework level. They provide:
-- New backend implementations
-- Authentication mechanisms
-- Audit capabilities
-- Table customizers
-- Action handlers
+Design: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Quick Start
+## Requirements
 
-Requires **Java 21**, **Maven 3.8+**, and QQQ **4.0.0**. Create your repository, customize its Maven coordinates and Java package/classes, implement the table customizer, then run `mvn clean verify`. See [Getting Started](docs/00-getting-started.md).
+- Java 21
+- QQQ 4.3.1
+- A Slack app created from [docs/slack-app-manifest.yaml](docs/slack-app-manifest.yaml)
 
-## Structure
+## Install
 
+```java
+new SlackQBitProducer()
+   .withQBitConfig(new SlackQBitConfig()
+      .withBackendName("rdbms")
+      .withSchedulerName("scheduler"))
+   .produce(qInstance);
 ```
-src/main/java/com/kingsrook/qbits/example/
-├── ExampleExtensionQBitConfig.java    # Configuration
-├── ExampleExtensionQBitProducer.java  # Entry point
-└── customizers/
-    └── ExampleTableCustomizer.java    # Table customization
+
+## Tables, permissions and configuration
+
+See [docs/DESIGN.md](docs/DESIGN.md), sections 3 to 14. The tables are prefixed `slack_` and the
+permissions `slack.`. Secrets are environment-variable names only: `SLACK_CLIENT_ID`,
+`SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` and `SLACK_TOKEN_KEY`.
+
+## Several environments, one Slack app
+
+Hosts often run development, staging and production against one Slack app in one Slack workspace.
+Each environment keeps its own workspace and connection records, but Slack sees one installed app:
+
+- **Forget installation here** and **Disconnect here only** remove Slack from one environment and never
+  call Slack, so the others keep working. Use them to retire a non-production installation.
+- **Uninstall from Slack (all environments)** calls `apps.uninstall` and ends the app for every
+  environment. It is off unless the host calls `withAllowWorkspaceUninstall(true)` (do that only in the
+  environment that owns the Slack app), needs the `slack.workspace.uninstall` permission and asks for
+  the workspace name.
+- **Disconnect and revoke at Slack** calls `auth.revoke`; if Slack issued the same user token to the
+  other environments, their connection for that user can stop too.
+- Events and interactivity have one request URL per Slack app, so only one environment receives
+  them; point it at the environment that should handle button clicks and revocation events.
+
+## Setup and starter data
+
+No Liquibase changelog or host include is needed: the qbit seeds its own data at startup. The three
+built-in templates (`notification`, `digest`, `delivery`) are inserted by `SlackTemplates.seed()`
+when the host starts and on each readiness run. It is insert-only by name, so edits survive.
+
+Everything else is host or runtime data, and every table explains itself when empty (help bundle
+`help/qbit-slack.yaml`):
+
+1. An administrator runs "Install for my organization" (Connections). This creates the workspace.
+2. Each user runs "Connect Slack" so messages go out as them.
+3. Register the channels and user groups processes post to (Registered Channels, User Groups), then
+   run "Check channels". It records the Slack name, private, bot is member, archived, purpose and
+   checked time. Readiness refreshes them on a schedule.
+4. Review the built-in Templates.
+
+Messages, Attempts and Interactions are logs and start empty.
+
+## Adopting in another app
+
+Send with core `SendMessageAction` and the provider name `slack`, or deliver output to the `slack`
+destination. Don't import this qbit's internal packages; `com.kingsrook.qbits.slack.api` is the only
+public surface.
+
+## In-app help
+
+The producer registers [help/qbit-slack.yaml](src/main/resources/help/qbit-slack.yaml)
+with QQQ's help bundle registry. Hosts with help content enabled sync it at startup;
+registration is harmless without a `helpContent` table. Live references use the host's current labels.
+
+To override text, register a separate bundle with `layer: HOST` and the same entry keys
+(and roles) using `HelpBundles.register(qInstance, "help/your-host.yaml")`.
+HOST entries take precedence over QBIT entries; user edits are preserved by core sync.
+
+`SlackTablesGuardrailTest.everyTableHasEmptyStateHelp` runs `HelpBundleAssertions` over
+Slack's produced metadata to check coverage, keys, summaries and live references during `verify`.
+
+## Build
+
+```bash
+./mvnw verify
 ```
-
-## Key Characteristics
-
-- **No QAppSection** - Pure infrastructure
-- **No user-facing tables** (or minimal operational)
-- **Wraps existing tables/processes** with new behavior
-- **Validates dependencies** on other QQQ components
-
-## Documentation
-
-- [Getting Started](docs/00-getting-started.md)
-- [Extension Patterns](docs/01-extension-patterns.md)
 
 ## License
 
-See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Build and install with QQQ 4.3.1
+
+Use Java 21. Make sure Maven can resolve QQQ 4.3.1, qbit-build-parent 3.0.0 and any required sibling QBits.
+Run `bash ./mvnw -B install` from the repository root to test and install this version locally.
+Add `com.kingsrook.qbits:qbit-slack:0.1.0` to a test application. The entry point is `com.kingsrook.qbits.slack.SlackQBitProducer`.
+
+The release target is the Product tier of KofTwentyTwo standards 1.2.1. Certification is pending.
+See [contribution guidelines](CONTRIBUTING.md) and [security reporting and support](SECURITY.md).
